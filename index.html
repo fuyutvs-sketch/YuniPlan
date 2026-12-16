@@ -1,0 +1,2219 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="UniStudy" />
+  <title>UniStudy — แอปจัดการการเรียนระดับมหาวิทยาลัย</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#f5eedd',
+            creamLight: '#fbf8f1',
+            creamBorder: '#e2d7be',
+            skyAccent: '#84b3ce',
+            ocean: '#16587b',
+            oceanDark: '#0f3f59',
+          },
+          fontFamily: {
+            sans: ['"Noto Sans Lao"', '"Noto Sans Thai"', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #f5eedd;
+      color: #16587b;
+      font-family: 'Noto Sans Lao', 'Noto Sans Thai', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f5eedd; }
+    ::-webkit-scrollbar-thumb { background: #84b3ce; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #16587b; }
+
+    @keyframes spinSlow {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .spin-loader {
+      animation: spinSlow 1s linear infinite;
+    }
+
+    .timetable-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .timetable-grid {
+      min-width: 780px;
+    }
+
+    .note-editor-area:empty:before {
+      content: attr(data-placeholder);
+      color: #94a3b8;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-cream text-ocean selection:bg-skyAccent/40">
+
+  <!-- LOADING SCREEN -->
+  <div id="loading-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-cream transition-opacity duration-300">
+    <div class="flex flex-col items-center gap-4 p-8 rounded-3xl bg-creamLight/90 border border-creamBorder shadow-lg">
+      <div class="w-14 h-14 rounded-2xl bg-ocean/10 flex items-center justify-center">
+        <svg class="w-8 h-8 text-ocean spin-loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+      </div>
+      <p class="text-lg font-semibold text-ocean tracking-wide">กำลังโหลดข้อมูล...</p>
+      <p class="text-xs text-ocean/60">กำลังเตรียมตารางเรียน โฟลเดอร์ และข้อมูลส่วนตัวของคุณ</p>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[110] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24">
+
+    <!-- Sample Data Notice Banner -->
+    <div id="sample-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl bg-skyAccent/25 border border-skyAccent flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+      <div class="flex items-center gap-2">
+        <i data-lucide="sparkles" class="w-4 h-4 text-ocean shrink-0"></i>
+        <span><strong>โหมดข้อมูลตัวอย่าง:</strong> ข้อมูลนี้แสดงเป็นตัวอย่างเริ่มต้น (ยังไม่บันทึกลงฐานข้อมูลจนกว่าคุณจะแก้ไขหรือเพิ่มข้อมูลใหม่)</span>
+      </div>
+      <button onclick="clearSampleToStartFresh()" class="px-3 py-1 rounded-xl bg-ocean text-white text-xs font-medium hover:bg-oceanDark transition">
+        เริ่มข้อมูลใหม่ของฉัน
+      </button>
+    </div>
+
+    <!-- TOP PROFILE & ACTION HEADER -->
+    <header class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-6 shadow-sm mb-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <!-- Profile Info -->
+        <div class="flex items-center gap-4">
+          <div class="relative group shrink-0">
+            <div id="avatar-display" onclick="triggerAvatarUpload()" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-skyAccent/30 border-2 border-ocean/20 overflow-hidden flex items-center justify-center cursor-pointer shadow-sm">
+            </div>
+            <button onclick="triggerAvatarUpload()" title="เปลี่ยนรูปโปรไฟล์" class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-ocean text-white flex items-center justify-center shadow hover:bg-oceanDark transition">
+              <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            </button>
+            <input type="file" id="avatar-input" accept="image/*" class="hidden" onchange="handleAvatarChange(event)" />
+          </div>
+
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 id="profile-name" class="text-xl sm:text-2xl font-bold text-ocean truncate">นักศึกษาตัวอย่าง</h1>
+              <button onclick="openProfileModal()" class="p-1.5 rounded-lg hover:bg-skyAccent/20 text-ocean/70 hover:text-ocean transition" title="แก้ไขข้อมูลส่วนตัว">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mt-1 text-xs sm:text-sm text-ocean/80">
+              <span id="profile-faculty" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-skyAccent/25 text-ocean font-medium">
+                <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i> คณะสถาปัตยกรรมศาสตร์
+              </span>
+              <span id="profile-year" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-ocean text-white font-medium">
+                ชั้นปีที่ 2
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drive Sync & Archive Box Buttons -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="openDriveModal()" id="drive-status-btn" class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-creamBorder bg-white hover:bg-skyAccent/15 transition text-xs sm:text-sm font-medium shadow-sm">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
+              <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+              <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47"/>
+              <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/>
+              <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+              <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+              <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+            </svg>
+            <span id="drive-btn-label">เชื่อมต่อ Google Drive</span>
+          </button>
+
+          <button onclick="openArchiveModal()" class="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-ocean text-white hover:bg-oceanDark transition text-xs sm:text-sm font-medium shadow-sm">
+            <svg class="w-6 h-6 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="4" y="11" width="28" height="20" rx="3" fill="#84b3ce"/>
+              <path d="M2 8.5C2 7.12 3.12 6 4.5 6H31.5C32.88 6 34 7.12 34 8.5V12H2V8.5Z" fill="#f5eedd"/>
+              <rect x="13" y="16" width="10" height="3.5" rx="1.75" fill="#16587b"/>
+            </svg>
+            <span>จัดเก็บข้อมูล</span>
+            <span id="archive-count-badge" class="px-2 py-0.5 rounded-full bg-cream text-ocean text-xs font-bold">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- NAVIGATION TABS -->
+    <nav class="flex items-center gap-2 overflow-x-auto pb-2 mb-5">
+      <button onclick="switchTab('timetable')" data-tab="timetable" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold whitespace-nowrap transition bg-ocean text-white shadow-sm">
+        <i data-lucide="calendar-days" class="w-4 h-4"></i> ตารางเรียน
+      </button>
+      <button onclick="switchTab('folders')" data-tab="folders" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold whitespace-nowrap transition bg-creamLight text-ocean border border-creamBorder hover:bg-skyAccent/20">
+        <i data-lucide="folder-open" class="w-4 h-4"></i> โฟลเดอร์เรียน &amp; ไฟล์
+      </button>
+      <button onclick="switchTab('tasks')" data-tab="tasks" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold whitespace-nowrap transition bg-creamLight text-ocean border border-creamBorder hover:bg-skyAccent/20">
+        <i data-lucide="briefcase" class="w-4 h-4"></i> งาน (เดี่ยว/กลุ่ม)
+      </button>
+      <button onclick="switchTab('todo')" data-tab="todo" class="nav-tab flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold whitespace-nowrap transition bg-creamLight text-ocean border border-creamBorder hover:bg-skyAccent/20">
+        <i data-lucide="check-square" class="w-4 h-4"></i> To-Do &amp; โน๊ต
+      </button>
+    </nav>
+
+    <!-- TAB 1: WEEKLY TIMETABLE -->
+    <section id="tab-timetable" class="tab-section">
+      <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-ocean">ตารางเรียนรายสัปดาห์</h2>
+            <p class="text-xs text-ocean/70">เพิ่มวิชาเพื่อสร้างบล็อกเวลาเรียนและโฟลเดอร์วิชาอัตโนมัติ (ลบวิชาออกจากตาราง โฟลเดอร์จะยังคงอยู่)</p>
+          </div>
+          <button onclick="openAddClassModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-ocean text-white hover:bg-oceanDark transition text-sm font-medium shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มวิชาเรียน
+          </button>
+        </div>
+
+        <div class="timetable-scroll rounded-2xl border border-creamBorder bg-white">
+          <div id="weekly-timetable-grid" class="timetable-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FOLDERS -->
+    <section id="tab-folders" class="tab-section hidden">
+      <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-ocean">โฟลเดอร์ทั้งหมด</h2>
+            <p class="text-xs text-ocean/70">คลิกที่โฟลเดอร์เพื่อเปิดดูไฟล์และโน๊ตแบบเต็มหน้าจอ หรือสร้างโฟลเดอร์ทั่วไป/วิชาใหม่</p>
+          </div>
+          <button onclick="openFolderModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-ocean text-white hover:bg-oceanDark transition text-sm font-medium shadow-sm">
+            <i data-lucide="folder-plus" class="w-4 h-4"></i> สร้างโฟลเดอร์ใหม่
+          </button>
+        </div>
+
+        <div id="folders-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TASKS (INDIVIDUAL & GROUP) -->
+    <section id="tab-tasks" class="tab-section hidden">
+      <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-ocean">หมวดงาน &amp; โปรเจกต์</h2>
+            <p class="text-xs text-ocean/70">จัดการงานเดี่ยวและงานกลุ่ม เมื่อเปลี่ยนสถานะเป็น "เสร็จสิ้น" งานจะถูกย้ายไปเก็บในกล่องจัดเก็บข้อมูล</p>
+          </div>
+          <button onclick="openTaskModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-ocean text-white hover:bg-oceanDark transition text-sm font-medium shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มงานใหม่
+          </button>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mb-4">
+          <button onclick="setTaskFilter('all')" class="task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-ocean text-white" data-filter="all">ทั้งหมด</button>
+          <button onclick="setTaskFilter('ยังไม่เริ่ม')" class="task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-ocean border border-creamBorder" data-filter="ยังไม่เริ่ม">ยังไม่เริ่ม</button>
+          <button onclick="setTaskFilter('ดำเนินการ')" class="task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-ocean border border-creamBorder" data-filter="ดำเนินการ">กำลังดำเนินการ</button>
+          <button onclick="setTaskFilter('เดี่ยว')" class="task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-ocean border border-creamBorder" data-filter="เดี่ยว">งานเดี่ยว</button>
+          <button onclick="setTaskFilter('กลุ่ม')" class="task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-ocean border border-creamBorder" data-filter="กลุ่ม">งานกลุ่ม</button>
+        </div>
+
+        <div id="tasks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TO-DO LIST & GENERAL NOTES -->
+    <section id="tab-todo" class="tab-section hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-ocean">To-Do List</h2>
+              <p class="text-xs text-ocean/70">รายการสิ่งที่ต้องทำ พร้อมบันทึกวันเวลาที่สร้าง</p>
+            </div>
+          </div>
+
+          <form onsubmit="addTodo(event)" class="flex gap-2 mb-4">
+            <input id="todo-input" type="text" placeholder="พิมพ์รายการที่ต้องทำ..." class="flex-1 px-4 py-2.5 rounded-2xl border border-creamBorder bg-white text-sm focus:outline-none focus:ring-2 focus:ring-skyAccent" />
+            <button type="submit" class="px-4 py-2.5 rounded-2xl bg-ocean text-white hover:bg-oceanDark transition text-sm font-medium shrink-0">
+              เพิ่ม
+            </button>
+          </form>
+
+          <div id="todo-list" class="space-y-2.5 flex-1"></div>
+        </div>
+
+        <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-ocean">สมุดโน๊ตทั่วไป</h2>
+              <p class="text-xs text-ocean/70">จดบันทึกแบบเต็มจอสไตล์ Note พร้อมเปลี่ยนสีตัวอักษร</p>
+            </div>
+            <button onclick="openNoteEditor(null, null)" class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-ocean text-white hover:bg-oceanDark transition text-xs sm:text-sm font-medium">
+              <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มโน๊ต
+            </button>
+          </div>
+
+          <div id="general-notes-list" class="space-y-3 flex-1"></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- FULL-SCREEN FOLDER VIEW -->
+  <div id="folder-fullscreen" class="fixed inset-0 z-50 bg-cream hidden flex-col">
+    <div class="bg-creamLight border-b border-creamBorder px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="closeFolderFullscreen()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-creamBorder hover:bg-skyAccent/20 text-sm font-semibold transition">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> ย้อนกลับ
+        </button>
+        <div id="fs-folder-badge" class="w-4 h-8 rounded-full shrink-0"></div>
+        <div class="min-w-0">
+          <h2 id="fs-folder-title" class="text-lg sm:text-xl font-bold text-ocean truncate">ชื่อโฟลเดอร์</h2>
+          <p id="fs-folder-schedule-info" class="text-xs text-ocean/70 truncate"></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openFolderScheduleModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-skyAccent/25 hover:bg-skyAccent/40 text-ocean text-xs sm:text-sm font-medium transition">
+          <i data-lucide="calendar-plus" class="w-4 h-4"></i> เวลาเรียน
+        </button>
+        <button onclick="requestDelete('folder', currentFolderId)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="trash-2" class="w-4 h-4"></i> ลบโฟลเดอร์
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-4 sm:p-6">
+      <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
+        <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 rounded-xl bg-ocean/10 flex items-center justify-center text-ocean">
+                <i data-lucide="file-text" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="font-bold text-ocean">ไฟล์เอกสาร</h3>
+                <p class="text-xs text-ocean/60">อัปโหลด เปิดดูเต็มจอ แก้ไขชื่อ หรือดาวน์โหลดลงเครื่อง</p>
+              </div>
+            </div>
+            <label class="cursor-pointer flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ocean text-white hover:bg-oceanDark transition text-xs sm:text-sm font-medium">
+              <i data-lucide="upload" class="w-4 h-4"></i> เพิ่มไฟล์
+              <input type="file" id="folder-file-input" multiple class="hidden" onchange="handleFolderFileUpload(event)" />
+            </label>
+          </div>
+          <div id="fs-files-list" class="space-y-2.5 flex-1 overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="bg-creamLight border border-creamBorder rounded-3xl p-4 sm:p-5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 rounded-xl bg-skyAccent/30 flex items-center justify-center text-ocean">
+                <i data-lucide="sticky-note" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="font-bold text-ocean">โน๊ตในโฟลเดอร์</h3>
+                <p class="text-xs text-ocean/60">จดเลกเชอร์และสรุปเนื้อหาประจำวิชานี้</p>
+              </div>
+            </div>
+            <button onclick="openNoteEditor(null, currentFolderId)" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ocean text-white hover:bg-oceanDark transition text-xs sm:text-sm font-medium">
+              <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มโน๊ต
+            </button>
+          </div>
+          <div id="fs-notes-list" class="space-y-3 flex-1 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN FILE VIEWER -->
+  <div id="file-viewer-fullscreen" class="fixed inset-0 z-[70] bg-slate-900 text-white hidden flex-col">
+    <div class="bg-slate-800 border-b border-slate-700 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button onclick="closeFileViewer()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs sm:text-sm font-medium transition">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> ปิด
+        </button>
+        <span id="viewer-filename" class="font-semibold text-sm sm:text-base truncate max-w-[200px] sm:max-w-md">document.pdf</span>
+        <button onclick="openRenameFileModal(currentViewerFileId)" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition" title="แก้ไขชื่อไฟล์">
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button onclick="adjustZoom(-0.2)" class="p-2 rounded-xl bg-slate-700 hover:bg-slate-600 transition" title="ซูมออก">
+          <i data-lucide="zoom-out" class="w-4 h-4"></i>
+        </button>
+        <span id="viewer-zoom-label" class="text-xs sm:text-sm font-mono w-14 text-center">100%</span>
+        <button onclick="adjustZoom(0.2)" class="p-2 rounded-xl bg-slate-700 hover:bg-slate-600 transition" title="ซูมเข้า">
+          <i data-lucide="zoom-in" class="w-4 h-4"></i>
+        </button>
+        <button onclick="resetZoom()" class="px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs transition" title="รีเซ็ตขนาด">
+          100%
+        </button>
+        <button onclick="downloadFile(currentViewerFileId)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-skyAccent text-slate-900 hover:bg-skyAccent/90 text-xs sm:text-sm font-semibold transition ml-1">
+          <i data-lucide="download" class="w-4 h-4"></i> ดาวน์โหลด
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 flex overflow-hidden">
+      <aside id="viewer-sidebar" class="w-28 sm:w-40 bg-slate-800/90 border-r border-slate-700 overflow-y-auto p-2.5 space-y-3 shrink-0"></aside>
+      <main id="viewer-main" class="flex-1 overflow-auto bg-slate-950 p-4 sm:p-8 flex flex-col items-center">
+        <div id="viewer-pages-container" class="flex flex-col items-center gap-6 origin-top transition-transform duration-100"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN IPHONE-STYLE NOTE EDITOR -->
+  <div id="note-fullscreen" class="fixed inset-0 z-[65] bg-[#fffdf7] hidden flex-col">
+    <div class="border-b border-amber-200/70 bg-[#fbf8f1] px-4 sm:px-6 py-3 flex items-center justify-between shrink-0">
+      <button onclick="closeNoteEditor(false)" class="flex items-center gap-1 text-amber-600 hover:text-amber-700 font-semibold text-sm sm:text-base">
+        <i data-lucide="chevron-left" class="w-5 h-5"></i> ย้อนกลับ
+      </button>
+      <div class="text-xs text-slate-400" id="note-timestamp-display">สร้างเมื่อ ...</div>
+      <button onclick="saveNoteEditor()" class="px-4 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow-sm transition">
+        เสร็จสิ้น
+      </button>
+    </div>
+
+    <div class="border-b border-amber-100 bg-white px-4 sm:px-6 py-2 flex flex-wrap items-center gap-3 shrink-0">
+      <span class="text-xs font-medium text-slate-500">สีตัวอักษร:</span>
+      <div class="flex items-center gap-1.5" id="note-color-swatches">
+        <button type="button" onclick="applyNoteTextColor('#1e293b')" class="w-6 h-6 rounded-full bg-[#1e293b] border-2 border-slate-300 hover:scale-110 transition" title="ดำ"></button>
+        <button type="button" onclick="applyNoteTextColor('#16587b')" class="w-6 h-6 rounded-full bg-[#16587b] border-2 border-white shadow hover:scale-110 transition" title="น้ำเงินเข้ม"></button>
+        <button type="button" onclick="applyNoteTextColor('#0284c7')" class="w-6 h-6 rounded-full bg-[#0284c7] border-2 border-white shadow hover:scale-110 transition" title="ฟ้า"></button>
+        <button type="button" onclick="applyNoteTextColor('#dc2626')" class="w-6 h-6 rounded-full bg-[#dc2626] border-2 border-white shadow hover:scale-110 transition" title="แดง"></button>
+        <button type="button" onclick="applyNoteTextColor('#16a34a')" class="w-6 h-6 rounded-full bg-[#16a34a] border-2 border-white shadow hover:scale-110 transition" title="เขียว"></button>
+        <button type="button" onclick="applyNoteTextColor('#9333ea')" class="w-6 h-6 rounded-full bg-[#9333ea] border-2 border-white shadow hover:scale-110 transition" title="ม่วง"></button>
+        <button type="button" onclick="applyNoteTextColor('#ea580c')" class="w-6 h-6 rounded-full bg-[#ea580c] border-2 border-white shadow hover:scale-110 transition" title="ส้ม"></button>
+      </div>
+      <div class="h-4 w-px bg-slate-200 mx-1"></div>
+      <button type="button" onclick="formatNoteCmd('bold')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">B</button>
+      <button type="button" onclick="formatNoteCmd('italic')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs italic text-slate-700">I</button>
+      <button type="button" onclick="formatNoteCmd('insertUnorderedList')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-700">• รายการ</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-5 sm:px-10 py-6 max-w-4xl w-full mx-auto">
+      <input id="note-title-input" type="text" placeholder="หัวข้อโน๊ต..." class="w-full text-2xl sm:text-3xl font-bold text-slate-800 bg-transparent border-none focus:outline-none mb-4 placeholder:text-slate-300" />
+      <div id="note-body-editor" contenteditable="true" data-placeholder="เริ่มเขียนโน๊ตของคุณที่นี่... (เลือกข้อความแล้วกดเปลี่ยนสีด้านบนได้เลย)" class="note-editor-area min-h-[55vh] text-base sm:text-lg leading-relaxed focus:outline-none"></div>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div id="profile-modal" class="fixed inset-0 z-[80] bg-black/40 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl">
+      <h3 class="text-lg font-bold text-ocean mb-4">แก้ไขข้อมูลส่วนตัว</h3>
+      <form onsubmit="saveProfile(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold mb-1">ชื่อ - นามสกุล / ชื่อเล่น</label>
+          <input id="edit-name" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">คณะ / สาขา</label>
+          <input id="edit-faculty" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">ชั้นปี</label>
+          <select id="edit-year" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm">
+            <option value="ชั้นปีที่ 1">ชั้นปีที่ 1</option>
+            <option value="ชั้นปีที่ 2">ชั้นปีที่ 2</option>
+            <option value="ชั้นปีที่ 3">ชั้นปีที่ 3</option>
+            <option value="ชั้นปีที่ 4">ชั้นปีที่ 4</option>
+            <option value="ชั้นปีที่ 5">ชั้นปีที่ 5</option>
+            <option value="ปริญญาโท / เอก">ปริญญาโท / เอก</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('profile-modal')" class="px-4 py-2 rounded-xl bg-white border border-creamBorder text-sm">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-ocean text-white text-sm font-medium">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="class-modal" class="fixed inset-0 z-[80] bg-black/40 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+      <h3 class="text-lg font-bold text-ocean mb-1">เพิ่มวิชาเรียนลงตาราง</h3>
+      <p class="text-xs text-ocean/70 mb-4">ระบบจะสร้างโฟลเดอร์สำหรับวิชานี้ให้อัตโนมัติ</p>
+      <form onsubmit="saveClassToTimetable(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold mb-1">ชื่อวิชา</label>
+          <input id="cls-name" type="text" required placeholder="เช่น Architectural Design Studio" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">วันเรียน</label>
+            <select id="cls-day" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm">
+              <option value="จันทร์">จันทร์</option>
+              <option value="อังคาร">อังคาร</option>
+              <option value="พุธ">พุธ</option>
+              <option value="พฤหัสบดี">พฤหัสบดี</option>
+              <option value="ศุกร์">ศุกร์</option>
+              <option value="เสาร์">เสาร์</option>
+              <option value="อาทิตย์">อาทิตย์</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">ห้องเรียน</label>
+            <input id="cls-room" type="text" required placeholder="เช่น ห้อง 402" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">เวลาเริ่ม</label>
+            <input id="cls-start" type="time" value="09:00" required class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">เวลาสิ้นสุด</label>
+            <input id="cls-end" type="time" value="12:00" required class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1.5">สีวิชา &amp; โฟลเดอร์ (เลือกหรือกรอกรหัสสี)</label>
+          <div class="flex flex-wrap items-center gap-2 mb-2" id="cls-color-presets"></div>
+          <div class="flex items-center gap-2">
+            <input type="color" id="cls-color-native" value="#16587b" oninput="syncColorInput('cls', this.value)" class="w-10 h-9 rounded-lg border border-creamBorder cursor-pointer" />
+            <input type="text" id="cls-color-hex" value="#16587b" oninput="syncColorHex('cls', this.value)" placeholder="#16587b" class="flex-1 px-3 py-2 rounded-xl border border-creamBorder bg-white text-sm font-mono" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('class-modal')" class="px-4 py-2 rounded-xl bg-white border border-creamBorder text-sm">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-ocean text-white text-sm font-medium">เพิ่มวิชา &amp; สร้างโฟลเดอร์</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="folder-modal" class="fixed inset-0 z-[80] bg-black/40 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+      <h3 class="text-lg font-bold text-ocean mb-4">สร้างโฟลเดอร์ใหม่</h3>
+      <form onsubmit="saveNewFolder(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold mb-1">ชื่อโฟลเดอร์</label>
+          <input id="fld-name" type="text" required placeholder="เช่น เอกสารทั่วไป หรือ วิชาเลือกเสรี" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1.5">สีโฟลเดอร์ (เลือกหรือกรอกรหัสสี Hex)</label>
+          <div class="flex flex-wrap items-center gap-2 mb-2" id="fld-color-presets"></div>
+          <div class="flex items-center gap-2">
+            <input type="color" id="fld-color-native" value="#84b3ce" oninput="syncColorInput('fld', this.value)" class="w-10 h-9 rounded-lg border border-creamBorder cursor-pointer" />
+            <input type="text" id="fld-color-hex" value="#84b3ce" oninput="syncColorHex('fld', this.value)" placeholder="#84b3ce" class="flex-1 px-3 py-2 rounded-xl border border-creamBorder bg-white text-sm font-mono" />
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-white border border-creamBorder">
+          <label class="flex items-center gap-2.5 cursor-pointer text-sm font-semibold text-ocean">
+            <input type="checkbox" id="fld-has-schedule" onchange="toggleFolderScheduleFields()" class="w-4 h-4 accent-ocean rounded" />
+            <span>เพิ่มเวลาเรียนลงในตารางเรียนด้วย</span>
+          </label>
+          <div id="fld-schedule-fields" class="hidden mt-3 space-y-2.5 pt-2.5 border-t border-creamBorder">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-medium mb-1">วันเรียน</label>
+                <select id="fld-day" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-creamLight text-xs">
+                  <option value="จันทร์">จันทร์</option>
+                  <option value="อังคาร">อังคาร</option>
+                  <option value="พุธ">พุธ</option>
+                  <option value="พฤหัสบดี">พฤหัสบดี</option>
+                  <option value="ศุกร์">ศุกร์</option>
+                  <option value="เสาร์">เสาร์</option>
+                  <option value="อาทิตย์">อาทิตย์</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1">ห้องเรียน</label>
+                <input id="fld-room" type="text" placeholder="เช่น 301" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-creamLight text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-medium mb-1">เวลาเริ่ม</label>
+                <input id="fld-start" type="time" value="13:00" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-creamLight text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1">เวลาสิ้นสุด</label>
+                <input id="fld-end" type="time" value="15:00" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-creamLight text-xs" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('folder-modal')" class="px-4 py-2 rounded-xl bg-white border border-creamBorder text-sm">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-ocean text-white text-sm font-medium">สร้างโฟลเดอร์</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="folder-schedule-modal" class="fixed inset-0 z-[80] bg-black/40 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl">
+      <h3 class="text-lg font-bold text-ocean mb-1">ตั้งค่าเวลาเรียนของโฟลเดอร์นี้</h3>
+      <p class="text-xs text-ocean/70 mb-4">หากบันทึก เวลาเรียนจะเด้งไปแสดงในหน้าตารางเรียนรายสัปดาห์ทันที</p>
+      <form onsubmit="saveFolderScheduleLink(event)" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">วันเรียน</label>
+            <select id="fs-sch-day" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-white text-sm">
+              <option value="จันทร์">จันทร์</option>
+              <option value="อังคาร">อังคาร</option>
+              <option value="พุธ">พุธ</option>
+              <option value="พฤหัสบดี">พฤหัสบดี</option>
+              <option value="ศุกร์">ศุกร์</option>
+              <option value="เสาร์">เสาร์</option>
+              <option value="อาทิตย์">อาทิตย์</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">ห้องเรียน</label>
+            <input id="fs-sch-room" type="text" required placeholder="เช่น ห้อง 205" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-white text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">เวลาเริ่ม</label>
+            <input id="fs-sch-start" type="time" value="09:00" required class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-white text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">เวลาสิ้นสุด</label>
+            <input id="fs-sch-end" type="time" value="11:00" required class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-white text-sm" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('folder-schedule-modal')" class="px-4 py-2 rounded-xl bg-white border border-creamBorder text-sm">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-ocean text-white text-sm font-medium">เพิ่มลงตารางเรียน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="task-modal" class="fixed inset-0 z-[80] bg-black/40 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+      <h3 class="text-lg font-bold text-ocean mb-4">เพิ่มงานใหม่</h3>
+      <form onsubmit="saveTask(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold mb-1">ชื่องาน / โปรเจกต์</label>
+          <input id="tsk-title" type="text" required placeholder="เช่น ออกแบบผังบริเวณศูนย์สุขภาพ" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">ประเภทงาน</label>
+            <select id="tsk-type" onchange="toggleGroupMembersField()" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm">
+              <option value="เดี่ยว">งานเดี่ยว</option>
+              <option value="กลุ่ม">งานกลุ่ม</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">สถานะ</label>
+            <select id="tsk-status" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm">
+              <option value="ยังไม่เริ่ม">ยังไม่เริ่ม</option>
+              <option value="ดำเนินการ">ดำเนินการ</option>
+              <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">กำหนดส่ง (ถ้ามี)</label>
+          <input id="tsk-due" type="date" class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        </div>
+
+        <div id="tsk-group-box" class="hidden p-3.5 rounded-2xl bg-white border border-creamBorder">
+          <label class="block text-xs font-semibold mb-1.5">รายชื่อเพื่อนในกลุ่ม</label>
+          <div class="flex gap-2 mb-2">
+            <input id="tsk-member-input" type="text" placeholder="พิมพ์ชื่อเพื่อน..." class="flex-1 px-3 py-1.5 rounded-xl border border-creamBorder bg-creamLight text-xs" />
+            <button type="button" onclick="addGroupMemberChip()" class="px-3 py-1.5 rounded-xl bg-skyAccent text-ocean font-semibold text-xs hover:bg-skyAccent/80">เพิ่ม</button>
+          </div>
+          <div id="tsk-members-chips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('task-modal')" class="px-4 py-2 rounded-xl bg-white border border-creamBorder text-sm">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-ocean text-white text-sm font-medium">บันทึกงาน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="rename-file-modal" class="fixed inset-0 z-[90] bg-black/50 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-sm w-full p-5 shadow-xl">
+      <h3 class="text-base font-bold text-ocean mb-3">แก้ไขชื่อไฟล์</h3>
+      <form onsubmit="confirmRenameFile(event)" class="space-y-3">
+        <input id="rename-file-input" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border border-creamBorder bg-white text-sm" />
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeModal('rename-file-modal')" class="px-3.5 py-2 rounded-xl bg-white border border-creamBorder text-xs font-medium">ยกเลิก</button>
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-ocean text-white text-xs font-medium">บันทึกชื่อ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="delete-confirm-modal" class="fixed inset-0 z-[90] bg-black/50 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-ocean">ต้องการลบหรือจัดเก็บไว้?</h3>
+          <p id="delete-confirm-desc" class="text-xs text-ocean/70">คุณสามารถเก็บรายการนี้ไว้ในกล่องจัดเก็บข้อมูลเพื่อดูหรือกู้คืนภายหลังได้</p>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row justify-end gap-2 mt-5">
+        <button onclick="closeModal('delete-confirm-modal')" class="px-4 py-2.5 rounded-xl bg-white border border-creamBorder text-xs sm:text-sm font-medium">ยกเลิก</button>
+        <button onclick="confirmDeleteAction('archive')" class="px-4 py-2.5 rounded-xl bg-skyAccent text-ocean hover:bg-skyAccent/80 text-xs sm:text-sm font-semibold">
+          เก็บไว้ในกล่องจัดเก็บข้อมูล
+        </button>
+        <button onclick="confirmDeleteAction('permanent')" class="px-4 py-2.5 rounded-xl bg-red-600 text-white hover:bg-red-700 text-xs sm:text-sm font-semibold">
+          ลบถาวร
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="archive-modal" class="fixed inset-0 z-[80] bg-black/45 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-xl max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 mb-4 shrink-0">
+        <div class="flex items-center gap-3">
+          <svg class="w-10 h-10 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="11" width="28" height="20" rx="3" fill="#84b3ce"/>
+            <path d="M2 8.5C2 7.12 3.12 6 4.5 6H31.5C32.88 6 34 7.12 34 8.5V12H2V8.5Z" fill="#16587b"/>
+            <rect x="13" y="16" width="10" height="3.5" rx="1.75" fill="#f5eedd"/>
+          </svg>
+          <div>
+            <h3 class="text-lg font-bold text-ocean">กล่องจัดเก็บข้อมูล (Archive Box)</h3>
+            <p class="text-xs text-ocean/70">เก็บงานที่เสร็จสิ้นและรายการที่จัดเก็บไว้ สามารถเปิดดูและกู้คืนกลับหน้าหลักได้ตลอด</p>
+          </div>
+        </div>
+        <button onclick="closeModal('archive-modal')" class="p-2 rounded-xl bg-white border border-creamBorder hover:bg-skyAccent/20">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="archive-items-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+    </div>
+  </div>
+
+  <div id="drive-modal" class="fixed inset-0 z-[80] bg-black/45 hidden items-center justify-center p-4">
+    <div class="bg-creamLight border border-creamBorder rounded-3xl max-w-md w-full p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-6 h-6" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
+            <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+            <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47"/>
+            <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/>
+            <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+            <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+            <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+          </svg>
+          <h3 class="text-lg font-bold text-ocean">เชื่อมต่อ Google Drive</h3>
+        </div>
+        <button onclick="closeModal('drive-modal')" class="p-1.5 rounded-xl hover:bg-skyAccent/20">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="drive-disconnected-view" class="space-y-4">
+        <p class="text-xs sm:text-sm text-ocean/80 leading-relaxed">
+          เลือกบัญชี Google เพื่อสร้างโฟลเดอร์เก็บข้อมูลการเรียน <code class="px-1.5 py-0.5 rounded bg-white border border-creamBorder font-mono text-xs">UniStudy_Data</code> อัตโนมัติ
+        </p>
+        <div class="p-3.5 rounded-2xl bg-white border border-creamBorder space-y-2.5">
+          <label class="block text-xs font-semibold">เลือก / กรอกบัญชี Google (อีเมล)</label>
+          <input id="drive-email-input" type="email" placeholder="example@gmail.com" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-creamLight text-sm" />
+          <button onclick="connectGoogleDrive()" class="w-full py-2.5 rounded-xl bg-ocean text-white hover:bg-oceanDark font-semibold text-sm flex items-center justify-center gap-2 transition">
+            <i data-lucide="log-in" class="w-4 h-4"></i> เข้าสู่ระบบ &amp; สร้างโฟลเดอร์อัตโนมัติ
+          </button>
+        </div>
+        <p class="text-[11px] text-ocean/60 leading-snug">
+          หมายเหตุ: ในหน้าตัวอย่างนี้ ข้อมูลจะถูกบันทึกแบบส่วนตัวในเบราว์เซอร์ของคุณและสามารถดาวน์โหลด/นำเข้าไฟล์สำรองข้อมูลได้ตลอดเวลา
+        </p>
+      </div>
+
+      <div id="drive-connected-view" class="hidden space-y-4">
+        <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1.5">
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i> เชื่อมต่อบัญชีแล้ว
+          </div>
+          <p class="text-xs">บัญชี: <span id="drive-connected-email" class="font-semibold"></span></p>
+          <p class="text-xs">โฟลเดอร์อัตโนมัติ: <span class="font-mono font-semibold">My Drive / UniStudy_Data</span></p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="exportBackupJSON()" class="py-2.5 px-3 rounded-xl bg-ocean text-white hover:bg-oceanDark text-xs font-semibold flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4"></i> สำรองข้อมูล (.json)
+          </button>
+          <label class="cursor-pointer py-2.5 px-3 rounded-xl bg-white border border-creamBorder hover:bg-skyAccent/15 text-ocean text-xs font-semibold flex items-center justify-center gap-1.5">
+            <i data-lucide="upload" class="w-4 h-4"></i> นำเข้าข้อมูล
+            <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+          </label>
+        </div>
+
+        <button onclick="disconnectGoogleDrive()" class="w-full py-2 rounded-xl text-xs text-red-600 hover:bg-red-50 font-medium transition">
+          ยกเลิกการเชื่อมต่อบัญชีนี้
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const STORAGE_KEY = 'unistudy_private_db_v1';
+    const DAYS = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
+    const COLOR_PRESETS = ['#16587b', '#84b3ce', '#2a9d8f', '#e76f51', '#e9c46a', '#6d597a', '#3a86ff', '#d90429'];
+
+    function createSampleState() {
+      return {
+        isSample: true,
+        profile: {
+          name: 'ยู (ตัวอย่าง)',
+          faculty: 'คณะสถาปัตยกรรมศาสตร์',
+          year: 'ชั้นปีที่ 2',
+          avatar: ''
+        },
+        drive: {
+          connected: false,
+          email: '',
+          folderName: 'UniStudy_Data'
+        },
+        classes: [
+          { id: 'cls_1', name: 'Architectural Design Studio', day: 'จันทร์', start: '09:00', end: '12:00', room: 'Studio 201', color: '#16587b', folderId: 'fld_1' },
+          { id: 'cls_2', name: 'Building Structures', day: 'พุธ', start: '13:00', end: '15:30', room: '405', color: '#2a9d8f', folderId: 'fld_2' },
+          { id: 'cls_3', name: 'English for Communication', day: 'ศุกร์', start: '10:00', end: '12:00', room: '108', color: '#e76f51', folderId: 'fld_3' }
+        ],
+        folders: [
+          {
+            id: 'fld_1',
+            name: 'Architectural Design Studio',
+            color: '#16587b',
+            createdAt: '16/12/2026 09:00',
+            files: [
+              {
+                id: 'file_s1',
+                name: 'Project_Brief_HealthCenter.txt',
+                type: 'text/plain',
+                size: '2.4 KB',
+                addedAt: '16/12/2026 09:15',
+                pages: [
+                  'หน้า 1: ขอบเขตโปรเจกต์ออกแบบศูนย์สุขภาพ\n\n- พื้นที่โครงการ: 3,200 ตร.ม.\n- เน้นพื้นที่สีเขียวและการระบายอากาศธรรมชาติ\n- ส่วนต้อนรับ, โซนฟิตเนส, โซนบำบัด และคาเฟ่สุขภาพ',
+                  'หน้า 2: แนวคิดการออกแบบ (Design Concept)\n\n- การเชื่อมต่อพื้นที่ภายในและภายนอก (Indoor-Outdoor Flow)\n- ใช้วัสดุไม้และปูนเปลือยโทนอบอุ่น\n- กำหนดส่งตรวจแบบครั้งที่ 1: วันจันทร์หน้า'
+                ],
+                rawText: 'หน้า 1: ขอบเขตโปรเจกต์ออกแบบศูนย์สุขภาพ\n- พื้นที่โครงการ: 3,200 ตร.ม.'
+              }
+            ],
+            notes: [
+              {
+                id: 'note_s1',
+                title: 'คอมเมนต์อาจารย์สัปดาห์นี้',
+                html: '<div style="color:#16587b"><b>ปรับทางเข้าหลัก:</b> ให้เปิดมุมมองรับลมทิศใต้ และเพิ่มพื้นที่ร่มเงาหน้าอาคาร</div>',
+                createdAt: '16/12/2026 11:30'
+              }
+            ]
+          },
+          {
+            id: 'fld_2',
+            name: 'Building Structures',
+            color: '#2a9d8f',
+            createdAt: '16/12/2026 10:00',
+            files: [],
+            notes: []
+          },
+          {
+            id: 'fld_3',
+            name: 'English for Communication',
+            color: '#e76f51',
+            createdAt: '16/12/2026 10:30',
+            files: [],
+            notes: []
+          },
+          {
+            id: 'fld_4',
+            name: 'เอกสารทั่วไป & ทุนการศึกษา',
+            color: '#84b3ce',
+            createdAt: '16/12/2026 12:00',
+            files: [],
+            notes: []
+          }
+        ],
+        tasks: [
+          {
+            id: 'tsk_1',
+            title: 'ทำโมเดล Massing 1:200',
+            type: 'เดี่ยว',
+            status: 'ดำเนินการ',
+            due: '2026-12-22',
+            members: [],
+            createdAt: '16/12/2026 13:00'
+          },
+          {
+            id: 'tsk_2',
+            title: 'วิเคราะห์สภาพแวดล้อม Site Analysis',
+            type: 'กลุ่ม',
+            status: 'ยังไม่เริ่ม',
+            due: '2026-12-25',
+            members: ['มินนี่', 'แดนนี่', 'อ้ายเปิ้น'],
+            createdAt: '16/12/2026 14:20'
+          }
+        ],
+        todos: [
+          { id: 'td_1', text: 'เตรียมกระดาษ A2 และปากกาตัดเส้น', done: false, createdAt: '16/12/2026 08:30' },
+          { id: 'td_2', text: 'ส่งไฟล์สำรวจพื้นที่ให้เพื่อนในกลุ่ม', done: true, createdAt: '16/12/2026 09:45' }
+        ],
+        generalNotes: [
+          {
+            id: 'gn_1',
+            title: 'สรุปตารางอ่านหนังสือสอบกลางภาค',
+            html: '<div style="color:#16587b">วันจันทร์: ทบทวนโครงสร้างอาคาร</div><div style="color:#dc2626">วันพุธ: ฝึกพูดพรีเซนต์ภาษาอังกฤษ</div>',
+            createdAt: '16/12/2026 15:00'
+          }
+        ],
+        archive: []
+      };
+    }
+
+    let state = createSampleState();
+    let currentTab = 'timetable';
+    let currentTaskFilter = 'all';
+    let currentFolderId = null;
+    let currentNoteContext = { noteId: null, folderId: null };
+    let currentViewerFileId = null;
+    let viewerZoom = 1;
+    let tempGroupMembers = [];
+    let pendingDelete = { kind: null, id: null };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initColorPresets('cls');
+      initColorPresets('fld');
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+      loadDatabase();
+    });
+
+    // Flush state immediately when iOS/mobile suspends or closes the app
+    window.addEventListener('pagehide', () => {
+      if (!state.isSample) persistState();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && !state.isSample) persistState();
+    });
+
+    const IDB_NAME = 'UniStudyPrivateDB';
+    const IDB_STORE = 'userdata';
+
+    function openIDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function readFromIDB() {
+      try {
+        const db = await openIDB();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function writeToIDB(data) {
+      try {
+        const db = await openIDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(data, STORAGE_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function loadDatabase() {
+      const loader = document.getElementById('loading-screen');
+      setTimeout(async () => {
+        let loaded = await readFromIDB();
+        if (!loaded) {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) loaded = JSON.parse(raw);
+          } catch (e) {}
+        }
+        if (loaded && typeof loaded === 'object') {
+          state = loaded;
+          state.isSample = false;
+        }
+        renderAll();
+        loader.classList.add('opacity-0', 'pointer-events-none');
+        setTimeout(() => loader.classList.add('hidden'), 300);
+      }, 650);
+    }
+
+    function persistState() {
+      state.isSample = false;
+      const snapshot = JSON.parse(JSON.stringify(state));
+      writeToIDB(snapshot);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      } catch (e) {
+        // IndexedDB handles large files/PDFs beyond localStorage 5MB limit
+      }
+      document.getElementById('sample-banner').classList.add('hidden');
+    }
+
+    function clearSampleToStartFresh() {
+      state = {
+        isSample: false,
+        profile: { name: 'นักศึกษาใหม่', faculty: 'ระบุคณะของคุณ', year: 'ชั้นปีที่ 1', avatar: '' },
+        drive: { connected: false, email: '', folderName: 'UniStudy_Data' },
+        classes: [],
+        folders: [],
+        tasks: [],
+        todos: [],
+        generalNotes: [],
+        archive: []
+      };
+      persistState();
+      renderAll();
+      showToast('สร้างพื้นที่ข้อมูลส่วนตัวใหม่เรียบร้อยแล้ว');
+    }
+
+    function nowFormatted() {
+      const d = new Date();
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+    }
+
+    function uid(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function renderAll() {
+      document.getElementById('sample-banner').classList.toggle('hidden', !state.isSample);
+      renderProfile();
+      renderDriveStatus();
+      renderArchiveBadge();
+      renderTimetable();
+      renderFolders();
+      renderTasks();
+      renderTodos();
+      renderGeneralNotes();
+      if (currentFolderId) renderFullscreenFolder();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderProfile() {
+      document.getElementById('profile-name').textContent = state.profile.name || 'ไม่ระบุชื่อ';
+      document.getElementById('profile-faculty').innerHTML = `<i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i> ${escapeHtml(state.profile.faculty || 'ระบุคณะ')}`;
+      document.getElementById('profile-year').textContent = state.profile.year || 'ชั้นปีที่ 1';
+      const avatarEl = document.getElementById('avatar-display');
+      if (state.profile.avatar) {
+        avatarEl.innerHTML = `<img src="${state.profile.avatar}" alt="Avatar" class="w-full h-full object-cover" />`;
+      } else {
+        const initials = (state.profile.name || 'U').trim().charAt(0).toUpperCase();
+        avatarEl.innerHTML = `<span class="text-2xl font-bold text-ocean">${escapeHtml(initials)}</span>`;
+      }
+    }
+
+    function renderDriveStatus() {
+      const lbl = document.getElementById('drive-btn-label');
+      if (state.drive && state.drive.connected) {
+        lbl.textContent = `Drive: ${state.drive.folderName}`;
+      } else {
+        lbl.textContent = 'เชื่อมต่อ Google Drive';
+      }
+    }
+
+    function renderArchiveBadge() {
+      document.getElementById('archive-count-badge').textContent = (state.archive || []).length;
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'nav-tab flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold whitespace-nowrap transition bg-ocean text-white shadow-sm'
+          : 'nav-tab flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold whitespace-nowrap transition bg-creamLight text-ocean border border-creamBorder hover:bg-skyAccent/20';
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function triggerAvatarUpload() {
+      document.getElementById('avatar-input').click();
+    }
+
+    function handleAvatarChange(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.profile.avatar = reader.result;
+        persistState();
+        renderProfile();
+        showToast('อัปเดตรูปโปรไฟล์แล้ว');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openProfileModal() {
+      document.getElementById('edit-name').value = state.profile.name || '';
+      document.getElementById('edit-faculty').value = state.profile.faculty || '';
+      document.getElementById('edit-year').value = state.profile.year || 'ชั้นปีที่ 1';
+      openModal('profile-modal');
+    }
+
+    function saveProfile(e) {
+      e.preventDefault();
+      state.profile.name = document.getElementById('edit-name').value.trim();
+      state.profile.faculty = document.getElementById('edit-faculty').value.trim();
+      state.profile.year = document.getElementById('edit-year').value;
+      persistState();
+      renderProfile();
+      closeModal('profile-modal');
+      showToast('บันทึกข้อมูลโปรไฟล์แล้ว');
+    }
+
+    function initColorPresets(prefix) {
+      const container = document.getElementById(`${prefix}-color-presets`);
+      container.innerHTML = COLOR_PRESETS.map(c =>
+        `<button type="button" onclick="syncColorInput('${prefix}', '${c}')" class="w-6 h-6 rounded-full border-2 border-white shadow-sm hover:scale-110 transition" style="background:${c}"></button>`
+      ).join('');
+    }
+
+    function syncColorInput(prefix, val) {
+      document.getElementById(`${prefix}-color-native`).value = val;
+      document.getElementById(`${prefix}-color-hex`).value = val;
+    }
+
+    function syncColorHex(prefix, val) {
+      if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+        document.getElementById(`${prefix}-color-native`).value = val;
+      }
+    }
+
+    function timeToMinutes(t) {
+      const [h, m] = t.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function renderTimetable() {
+      const container = document.getElementById('weekly-timetable-grid');
+      const startHour = 8;
+      const endHour = 20;
+      const pxPerHour = 52;
+      const totalHeight = (endHour - startHour) * pxPerHour;
+
+      let html = `
+        <div class="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-creamBorder bg-creamLight/70 sticky top-0 z-10">
+          <div class="p-2.5 text-center text-xs font-bold text-ocean/70 border-r border-creamBorder">เวลา</div>
+          ${DAYS.map(d => `<div class="p-2.5 text-center text-xs font-bold text-ocean border-r border-creamBorder last:border-r-0">${d}</div>`).join('')}
+        </div>
+        <div class="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] relative" style="height:${totalHeight}px;">
+          <div class="border-r border-creamBorder relative bg-creamLight/30">
+      `;
+
+      for (let h = startHour; h < endHour; h++) {
+        const top = (h - startHour) * pxPerHour;
+        const clsPos = h === startHour ? "top-1" : "-translate-y-2";
+        html += `<div class="absolute left-0 right-0 text-[11px] text-ocean/60 text-center ${clsPos}" style="top:${top}px">${String(h).padStart(2, '0')}:00</div>`;
+      }
+      html += `</div>`;
+
+      DAYS.forEach(day => {
+        const dayClasses = state.classes.filter(c => c.day === day);
+        html += `<div class="relative border-r border-creamBorder last:border-r-0">`;
+
+        for (let h = startHour; h < endHour; h++) {
+          const top = (h - startHour) * pxPerHour;
+          html += `<div class="absolute left-0 right-0 border-t border-creamBorder/60 pointer-events-none" style="top:${top}px; height:${pxPerHour}px"></div>`;
+        }
+
+        dayClasses.forEach(cls => {
+          const sMin = Math.max(startHour * 60, timeToMinutes(cls.start));
+          const eMin = Math.min(endHour * 60, timeToMinutes(cls.end));
+          const top = ((sMin - startHour * 60) / 60) * pxPerHour;
+          const height = Math.max(36, ((eMin - sMin) / 60) * pxPerHour);
+
+          html += `
+            <div onclick="openFolderById('${cls.folderId}')" class="absolute left-1 right-1 rounded-xl p-2 text-white shadow-sm cursor-pointer hover:brightness-105 transition overflow-hidden group" style="top:${top}px; height:${height}px; background-color:${cls.color || '#16587b'}">
+              <div class="flex items-start justify-between gap-1">
+                <span class="text-xs font-bold leading-tight line-clamp-2">${escapeHtml(cls.name)}</span>
+                <button onclick="event.stopPropagation(); removeClassFromTimetable('${cls.id}')" title="ลบออกจากตารางเรียน (โฟลเดอร์ไม่หาย)" class="opacity-80 hover:opacity-100 p-0.5 rounded bg-black/20 shrink-0">
+                  <i data-lucide="x" class="w-3 h-3"></i>
+                </button>
+              </div>
+              <div class="text-[10px] opacity-90 mt-0.5 truncate">${cls.start} - ${cls.end}</div>
+              <div class="text-[10px] opacity-90 truncate">ห้อง ${escapeHtml(cls.room)}</div>
+            </div>
+          `;
+        });
+
+        html += `</div>`;
+      });
+
+      html += `</div>`;
+      container.innerHTML = html;
+    }
+
+    function openAddClassModal() {
+      document.getElementById('cls-name').value = '';
+      document.getElementById('cls-room').value = '';
+      openModal('class-modal');
+    }
+
+    function saveClassToTimetable(e) {
+      e.preventDefault();
+      const name = document.getElementById('cls-name').value.trim();
+      const day = document.getElementById('cls-day').value;
+      const room = document.getElementById('cls-room').value.trim();
+      const start = document.getElementById('cls-start').value;
+      const end = document.getElementById('cls-end').value;
+      const color = document.getElementById('cls-color-hex').value || '#16587b';
+
+      if (timeToMinutes(end) <= timeToMinutes(start)) {
+        showToast('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่ม', 'warning');
+        return;
+      }
+
+      let folder = state.folders.find(f => f.name.toLowerCase() === name.toLowerCase());
+      if (!folder) {
+        folder = {
+          id: uid('fld'),
+          name,
+          color,
+          createdAt: nowFormatted(),
+          files: [],
+          notes: []
+        };
+        state.folders.push(folder);
+      }
+
+      state.classes.push({
+        id: uid('cls'),
+        name,
+        day,
+        start,
+        end,
+        room,
+        color,
+        folderId: folder.id
+      });
+
+      persistState();
+      closeModal('class-modal');
+      renderAll();
+      showToast(`เพิ่มวิชา "${name}" และสร้างโฟลเดอร์เรียบร้อย`);
+    }
+
+    function removeClassFromTimetable(clsId) {
+      state.classes = state.classes.filter(c => c.id !== clsId);
+      persistState();
+      renderTimetable();
+      if (window.lucide) lucide.createIcons();
+      showToast('ลบวิชาออกจากตารางเรียนแล้ว (โฟลเดอร์ยังคงอยู่)');
+    }
+
+    function renderFolders() {
+      const grid = document.getElementById('folders-grid');
+      if (!state.folders.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-ocean/60 text-sm">ยังไม่มีโฟลเดอร์ กด "สร้างโฟลเดอร์ใหม่" เพื่อเริ่มต้น</div>`;
+        return;
+      }
+
+      grid.innerHTML = state.folders.map(f => {
+        const linkedClasses = state.classes.filter(c => c.folderId === f.id);
+        const schText = linkedClasses.length
+          ? linkedClasses.map(c => `${c.day} ${c.start}-${c.end} (${c.room})`).join(', ')
+          : 'โฟลเดอร์ทั่วไป (ไม่มีเวลาเรียน)';
+
+        return `
+          <div onclick="openFolderById('${f.id}')" class="bg-white border border-creamBorder rounded-2xl p-4 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col justify-between group">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-sm" style="background:${f.color}">
+                  <i data-lucide="folder" class="w-5 h-5"></i>
+                </div>
+                <button onclick="event.stopPropagation(); requestDelete('folder', '${f.id}')" class="p-1.5 rounded-lg text-ocean/40 hover:text-red-600 hover:bg-red-50 transition" title="ลบโฟลเดอร์">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <h3 class="font-bold text-ocean text-base mb-1 line-clamp-1">${escapeHtml(f.name)}</h3>
+              <p class="text-xs text-ocean/70 line-clamp-2 mb-3">${escapeHtml(schText)}</p>
+            </div>
+            <div class="flex items-center justify-between pt-3 border-t border-creamBorder/70 text-xs text-ocean/70">
+              <span><i data-lucide="file" class="w-3.5 h-3.5 inline mr-1"></i>${f.files.length} ไฟล์</span>
+              <span><i data-lucide="sticky-note" class="w-3.5 h-3.5 inline mr-1"></i>${f.notes.length} โน๊ต</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openFolderModal() {
+      document.getElementById('fld-name').value = '';
+      document.getElementById('fld-has-schedule').checked = false;
+      document.getElementById('fld-schedule-fields').classList.add('hidden');
+      openModal('folder-modal');
+    }
+
+    function toggleFolderScheduleFields() {
+      const checked = document.getElementById('fld-has-schedule').checked;
+      document.getElementById('fld-schedule-fields').classList.toggle('hidden', !checked);
+    }
+
+    function saveNewFolder(e) {
+      e.preventDefault();
+      const name = document.getElementById('fld-name').value.trim();
+      const color = document.getElementById('fld-color-hex').value || '#84b3ce';
+      const hasSchedule = document.getElementById('fld-has-schedule').checked;
+
+      const folderId = uid('fld');
+      state.folders.push({
+        id: folderId,
+        name,
+        color,
+        createdAt: nowFormatted(),
+        files: [],
+        notes: []
+      });
+
+      if (hasSchedule) {
+        const day = document.getElementById('fld-day').value;
+        const room = document.getElementById('fld-room').value.trim() || 'ไม่ระบุ';
+        const start = document.getElementById('fld-start').value;
+        const end = document.getElementById('fld-end').value;
+        if (timeToMinutes(end) > timeToMinutes(start)) {
+          state.classes.push({
+            id: uid('cls'),
+            name,
+            day,
+            start,
+            end,
+            room,
+            color,
+            folderId
+          });
+        }
+      }
+
+      persistState();
+      closeModal('folder-modal');
+      renderAll();
+      showToast(`สร้างโฟลเดอร์ "${name}" เรียบร้อยแล้ว`);
+    }
+
+    function openFolderById(folderId) {
+      currentFolderId = folderId;
+      document.getElementById('folder-fullscreen').classList.remove('hidden');
+      document.getElementById('folder-fullscreen').classList.add('flex');
+      renderFullscreenFolder();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeFolderFullscreen() {
+      currentFolderId = null;
+      document.getElementById('folder-fullscreen').classList.add('hidden');
+      document.getElementById('folder-fullscreen').classList.remove('flex');
+      renderAll();
+    }
+
+    function renderFullscreenFolder() {
+      const folder = state.folders.find(f => f.id === currentFolderId);
+      if (!folder) return closeFolderFullscreen();
+
+      document.getElementById('fs-folder-title').textContent = folder.name;
+      document.getElementById('fs-folder-badge').style.background = folder.color;
+
+      const linked = state.classes.filter(c => c.folderId === folder.id);
+      document.getElementById('fs-folder-schedule-info').textContent = linked.length
+        ? linked.map(c => `${c.day} ${c.start}-${c.end} ห้อง ${c.room}`).join(' | ')
+        : 'ยังไม่ได้ตั้งเวลาเรียนในตาราง';
+
+      const filesEl = document.getElementById('fs-files-list');
+      if (!folder.files.length) {
+        filesEl.innerHTML = `<div class="text-center py-10 text-ocean/50 text-sm">ยังไม่มีไฟล์ในโฟลเดอร์นี้ กด "เพิ่มไฟล์" ด้านบนเพื่ออัปโหลด</div>`;
+      } else {
+        filesEl.innerHTML = folder.files.map(file => `
+          <div class="bg-white border border-creamBorder rounded-2xl p-3 flex items-center justify-between gap-3 hover:border-skyAccent transition">
+            <div onclick="openFileViewer('${file.id}')" class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+              <div class="w-10 h-10 rounded-xl bg-skyAccent/25 text-ocean flex items-center justify-center shrink-0">
+                <i data-lucide="${file.type.startsWith('image/') ? 'image' : 'file-text'}" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-semibold text-sm text-ocean truncate">${escapeHtml(file.name)}</div>
+                <div class="text-[11px] text-ocean/60">เพิ่มเมื่อ: ${file.addedAt} • ${file.size || '10 KB'}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openFileViewer('${file.id}')" class="p-2 rounded-xl hover:bg-skyAccent/20 text-ocean" title="เปิดดูเต็มหน้าจอ">
+                <i data-lucide="maximize-2" class="w-4 h-4"></i>
+              </button>
+              <button onclick="openRenameFileModal('${file.id}')" class="p-2 rounded-xl hover:bg-skyAccent/20 text-ocean" title="แก้ไขชื่อไฟล์">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button onclick="downloadFile('${file.id}')" class="p-2 rounded-xl hover:bg-skyAccent/20 text-ocean" title="ดาวน์โหลด">
+                <i data-lucide="download" class="w-4 h-4"></i>
+              </button>
+              <button onclick="requestDelete('file', '${file.id}')" class="p-2 rounded-xl hover:bg-red-50 text-red-500" title="ลบไฟล์">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const notesEl = document.getElementById('fs-notes-list');
+      if (!folder.notes.length) {
+        notesEl.innerHTML = `<div class="text-center py-10 text-ocean/50 text-sm">ยังไม่มีโน๊ตในโฟลเดอร์นี้ กด "เพิ่มโน๊ต" เพื่อจดบันทึก</div>`;
+      } else {
+        notesEl.innerHTML = folder.notes.map(n => `
+          <div onclick="openNoteEditor('${n.id}', '${folder.id}')" class="bg-white border border-creamBorder rounded-2xl p-3.5 hover:border-skyAccent transition cursor-pointer">
+            <div class="flex items-start justify-between gap-2">
+              <h4 class="font-bold text-sm text-ocean">${escapeHtml(n.title || 'ไม่มีชื่อเรื่อง')}</h4>
+              <button onclick="event.stopPropagation(); requestDelete('folderNote', '${n.id}')" class="p-1 rounded-lg text-ocean/40 hover:text-red-500">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="text-xs text-ocean/80 mt-1.5 line-clamp-3">${n.html}</div>
+            <div class="text-[11px] text-ocean/50 mt-2">สร้างเมื่อ: ${n.createdAt}</div>
+          </div>
+        `).join('');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openFolderScheduleModal() {
+      openModal('folder-schedule-modal');
+    }
+
+    function saveFolderScheduleLink(e) {
+      e.preventDefault();
+      const folder = state.folders.find(f => f.id === currentFolderId);
+      if (!folder) return;
+
+      const day = document.getElementById('fs-sch-day').value;
+      const room = document.getElementById('fs-sch-room').value.trim();
+      const start = document.getElementById('fs-sch-start').value;
+      const end = document.getElementById('fs-sch-end').value;
+
+      if (timeToMinutes(end) <= timeToMinutes(start)) {
+        showToast('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่ม', 'warning');
+        return;
+      }
+
+      state.classes.push({
+        id: uid('cls'),
+        name: folder.name,
+        day,
+        start,
+        end,
+        room,
+        color: folder.color,
+        folderId: folder.id
+      });
+
+      persistState();
+      closeModal('folder-schedule-modal');
+      renderFullscreenFolder();
+      renderTimetable();
+      showToast('เพิ่มเวลาเรียนลงในตารางเรียนแล้ว');
+    }
+
+    function handleFolderFileUpload(e) {
+      const folder = state.folders.find(f => f.id === currentFolderId);
+      if (!folder) return;
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const sizeKB = (file.size / 1024).toFixed(1) + ' KB';
+          const newFile = {
+            id: uid('file'),
+            name: file.name,
+            type: file.type || 'application/octet-stream',
+            size: sizeKB,
+            addedAt: nowFormatted(),
+            dataUrl: reader.result
+          };
+          folder.files.push(newFile);
+          persistState();
+          renderFullscreenFolder();
+          showToast(`เพิ่มไฟล์ "${file.name}" แล้ว`);
+        };
+        reader.readAsDataURL(file);
+      });
+      e.target.value = '';
+    }
+
+    function findFileById(fileId) {
+      for (const f of state.folders) {
+        const found = f.files.find(fl => fl.id === fileId);
+        if (found) return { folder: f, file: found };
+      }
+      const arch = state.archive.find(a => a.kind === 'file' && a.data.id === fileId);
+      if (arch) return { folder: null, file: arch.data };
+      return null;
+    }
+
+    function openRenameFileModal(fileId) {
+      const res = findFileById(fileId);
+      if (!res) return;
+      currentViewerFileId = fileId;
+      document.getElementById('rename-file-input').value = res.file.name;
+      openModal('rename-file-modal');
+    }
+
+    function confirmRenameFile(e) {
+      e.preventDefault();
+      const res = findFileById(currentViewerFileId);
+      if (!res) return;
+      const newName = document.getElementById('rename-file-input').value.trim();
+      if (!newName) return;
+      res.file.name = newName;
+      persistState();
+      closeModal('rename-file-modal');
+      if (document.getElementById('viewer-filename')) {
+        document.getElementById('viewer-filename').textContent = newName;
+      }
+      if (currentFolderId) renderFullscreenFolder();
+      showToast('แก้ไขชื่อไฟล์แล้ว');
+    }
+
+    function downloadFile(fileId) {
+      const res = findFileById(fileId);
+      if (!res) return;
+      const file = res.file;
+      const a = document.createElement('a');
+      if (file.dataUrl) {
+        a.href = file.dataUrl;
+      } else {
+        const blob = new Blob([file.rawText || (file.pages ? file.pages.join('\n\n') : '')], { type: 'text/plain;charset=utf-8' });
+        a.href = URL.createObjectURL(blob);
+      }
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`กำลังดาวน์โหลด "${file.name}"`);
+    }
+
+    async function openFileViewer(fileId) {
+      const res = findFileById(fileId);
+      if (!res) return;
+      const file = res.file;
+      currentViewerFileId = fileId;
+      viewerZoom = 1;
+      updateZoomDisplay();
+
+      document.getElementById('viewer-filename').textContent = file.name;
+      const viewer = document.getElementById('file-viewer-fullscreen');
+      viewer.classList.remove('hidden');
+      viewer.classList.add('flex');
+
+      const sidebar = document.getElementById('viewer-sidebar');
+      const pagesContainer = document.getElementById('viewer-pages-container');
+      sidebar.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">กำลังโหลดหน้า...</div>`;
+      pagesContainer.innerHTML = '';
+
+      if (file.pages && file.pages.length) {
+        sidebar.innerHTML = file.pages.map((_, idx) => `
+          <button onclick="scrollToViewerPage(${idx})" class="w-full text-left group">
+            <div class="aspect-[3/4] bg-white text-slate-800 rounded-lg p-2 text-[7px] overflow-hidden border-2 border-transparent group-hover:border-skyAccent shadow">
+              ${escapeHtml(file.pages[idx]).slice(0, 120)}
+            </div>
+            <div class="text-[11px] text-center text-slate-300 mt-1">หน้า ${idx + 1}</div>
+          </button>
+        `).join('');
+
+        pagesContainer.innerHTML = file.pages.map((txt, idx) => `
+          <div id="viewer-page-${idx}" class="w-full max-w-2xl bg-white text-slate-800 rounded-xl shadow-2xl p-8 sm:p-12 min-h-[520px] whitespace-pre-wrap text-sm sm:text-base leading-relaxed">
+            ${escapeHtml(txt)}
+          </div>
+        `).join('');
+      } else if (file.type === 'application/pdf' && file.dataUrl && window.pdfjsLib) {
+        try {
+          const pdf = await pdfjsLib.getDocument(file.dataUrl).promise;
+          sidebar.innerHTML = '';
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const vp = page.getViewport({ scale: 1.4 });
+            const canvas = document.createElement('canvas');
+            canvas.id = `viewer-page-${i - 1}`;
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            canvas.className = 'bg-white rounded-lg shadow-2xl max-w-full h-auto';
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            pagesContainer.appendChild(canvas);
+
+            const thumbVp = page.getViewport({ scale: 0.25 });
+            const thumbCanvas = document.createElement('canvas');
+            thumbCanvas.width = thumbVp.width;
+            thumbCanvas.height = thumbVp.height;
+            thumbCanvas.className = 'w-full rounded border border-slate-600 bg-white';
+            await page.render({ canvasContext: thumbCanvas.getContext('2d'), viewport: thumbVp }).promise;
+
+            const btn = document.createElement('button');
+            btn.className = 'w-full text-center block';
+            btn.onclick = () => scrollToViewerPage(i - 1);
+            btn.appendChild(thumbCanvas);
+            const lbl = document.createElement('div');
+            lbl.className = 'text-[11px] text-slate-300 mt-1';
+            lbl.textContent = `หน้า ${i}`;
+            btn.appendChild(lbl);
+            sidebar.appendChild(btn);
+          }
+        } catch (err) {
+          sidebar.innerHTML = `<div class="text-xs text-slate-400">PDF</div>`;
+          pagesContainer.innerHTML = `<div class="bg-white text-slate-800 p-8 rounded-xl">ไม่สามารถแสดงตัวอย่าง PDF นี้ได้ กรุณากดดาวน์โหลด</div>`;
+        }
+      } else if (file.type.startsWith('image/') && file.dataUrl) {
+        sidebar.innerHTML = `
+          <button onclick="scrollToViewerPage(0)" class="w-full">
+            <img src="${file.dataUrl}" class="w-full rounded-lg border-2 border-skyAccent" />
+            <div class="text-[11px] text-slate-300 mt-1">หน้า 1</div>
+          </button>
+        `;
+        pagesContainer.innerHTML = `
+          <img id="viewer-page-0" src="${file.dataUrl}" class="max-w-3xl w-full rounded-xl shadow-2xl" />
+        `;
+      } else {
+        let content = 'ไฟล์นี้ไม่รองรับการแสดงตัวอย่างโดยตรง กรุณากดปุ่ม "ดาวน์โหลด" ด้านบนขวา';
+        if (file.dataUrl && (file.type.startsWith('text/') || file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.json'))) {
+          try {
+            const base64 = file.dataUrl.split(',')[1];
+            content = decodeURIComponent(escape(atob(base64)));
+          } catch (e) {}
+        }
+        sidebar.innerHTML = `
+          <button onclick="scrollToViewerPage(0)" class="w-full">
+            <div class="aspect-[3/4] bg-white text-slate-800 rounded-lg p-2 text-[7px] overflow-hidden border-2 border-skyAccent">
+              ${escapeHtml(content.slice(0, 100))}
+            </div>
+            <div class="text-[11px] text-slate-300 mt-1">หน้า 1</div>
+          </button>
+        `;
+        pagesContainer.innerHTML = `
+          <div id="viewer-page-0" class="w-full max-w-2xl bg-white text-slate-800 rounded-xl shadow-2xl p-8 whitespace-pre-wrap text-sm leading-relaxed">
+            ${escapeHtml(content)}
+          </div>
+        `;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function scrollToViewerPage(idx) {
+      const el = document.getElementById(`viewer-page-${idx}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function adjustZoom(delta) {
+      viewerZoom = Math.min(3, Math.max(0.4, +(viewerZoom + delta).toFixed(2)));
+      updateZoomDisplay();
+    }
+
+    function resetZoom() {
+      viewerZoom = 1;
+      updateZoomDisplay();
+    }
+
+    function updateZoomDisplay() {
+      document.getElementById('viewer-zoom-label').textContent = Math.round(viewerZoom * 100) + '%';
+      document.getElementById('viewer-pages-container').style.transform = `scale(${viewerZoom})`;
+    }
+
+    function closeFileViewer() {
+      document.getElementById('file-viewer-fullscreen').classList.add('hidden');
+      document.getElementById('file-viewer-fullscreen').classList.remove('flex');
+    }
+
+    function setTaskFilter(f) {
+      currentTaskFilter = f;
+      document.querySelectorAll('.task-filter-btn').forEach(b => {
+        const active = b.dataset.filter === f;
+        b.className = active
+          ? 'task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-ocean text-white'
+          : 'task-filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-ocean border border-creamBorder';
+      });
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const container = document.getElementById('tasks-list');
+      const filtered = state.tasks.filter(t => {
+        if (currentTaskFilter === 'all') return true;
+        if (currentTaskFilter === 'เดี่ยว' || currentTaskFilter === 'กลุ่ม') return t.type === currentTaskFilter;
+        return t.status === currentTaskFilter;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="col-span-full text-center py-10 text-ocean/60 text-sm">ไม่มีงานในหมวดนี้</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const statusColor = t.status === 'ยังไม่เริ่ม'
+          ? 'bg-slate-100 text-slate-700'
+          : 'bg-skyAccent/30 text-ocean';
+        const membersHtml = t.type === 'กลุ่ม' && t.members && t.members.length
+          ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${t.members.map(m => `<span class="px-2 py-0.5 rounded-full bg-cream text-ocean text-[11px] font-medium"><i data-lucide="user" class="w-3 h-3 inline mr-0.5"></i>${escapeHtml(m)}</span>`).join('')}</div>`
+          : '';
+
+        return `
+          <div class="bg-white border border-creamBorder rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${t.type === 'กลุ่ม' ? 'bg-ocean text-white' : 'bg-skyAccent/25 text-ocean'}">
+                    งาน${t.type}
+                  </span>
+                  ${t.due ? `<span class="text-[11px] text-ocean/60">ส่ง ${t.due}</span>` : ''}
+                </div>
+                <button onclick="requestDelete('task', '${t.id}')" class="p-1 rounded-lg text-ocean/40 hover:text-red-500">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <h3 class="font-bold text-ocean text-base mt-2">${escapeHtml(t.title)}</h3>
+              ${membersHtml}
+            </div>
+
+            <div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-creamBorder/70">
+              <span class="text-[11px] text-ocean/50">สร้าง: ${t.createdAt}</span>
+              <select onchange="updateTaskStatus('${t.id}', this.value)" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-creamBorder ${statusColor} cursor-pointer">
+                <option value="ยังไม่เริ่ม" ${t.status === 'ยังไม่เริ่ม' ? 'selected' : ''}>ยังไม่เริ่ม</option>
+                <option value="ดำเนินการ" ${t.status === 'ดำเนินการ' ? 'selected' : ''}>ดำเนินการ</option>
+                <option value="เสร็จสิ้น">เสร็จสิ้น (ย้ายเข้ากล่อง)</option>
+              </select>
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openTaskModal() {
+      document.getElementById('tsk-title').value = '';
+      document.getElementById('tsk-type').value = 'เดี่ยว';
+      document.getElementById('tsk-status').value = 'ยังไม่เริ่ม';
+      document.getElementById('tsk-due').value = '';
+      tempGroupMembers = [];
+      renderTempGroupChips();
+      toggleGroupMembersField();
+      openModal('task-modal');
+    }
+
+    function toggleGroupMembersField() {
+      const isGroup = document.getElementById('tsk-type').value === 'กลุ่ม';
+      document.getElementById('tsk-group-box').classList.toggle('hidden', !isGroup);
+    }
+
+    function addGroupMemberChip() {
+      const inp = document.getElementById('tsk-member-input');
+      const name = inp.value.trim();
+      if (!name) return;
+      tempGroupMembers.push(name);
+      inp.value = '';
+      renderTempGroupChips();
+    }
+
+    function removeTempMember(idx) {
+      tempGroupMembers.splice(idx, 1);
+      renderTempGroupChips();
+    }
+
+    function renderTempGroupChips() {
+      const box = document.getElementById('tsk-members-chips');
+      box.innerHTML = tempGroupMembers.map((m, i) => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-skyAccent/25 text-ocean text-xs font-medium">
+          ${escapeHtml(m)}
+          <button type="button" onclick="removeTempMember(${i})" class="hover:text-red-600">&times;</button>
+        </span>
+      `).join('');
+    }
+
+    function saveTask(e) {
+      e.preventDefault();
+      const title = document.getElementById('tsk-title').value.trim();
+      const type = document.getElementById('tsk-type').value;
+      const status = document.getElementById('tsk-status').value;
+      const due = document.getElementById('tsk-due').value;
+
+      const taskObj = {
+        id: uid('tsk'),
+        title,
+        type,
+        status,
+        due,
+        members: type === 'กลุ่ม' ? [...tempGroupMembers] : [],
+        createdAt: nowFormatted()
+      };
+
+      if (status === 'เสร็จสิ้น') {
+        state.archive.unshift({
+          id: uid('arc'),
+          kind: 'task',
+          archivedAt: nowFormatted(),
+          reason: 'เสร็จสิ้นแล้ว',
+          data: taskObj
+        });
+        showToast(`งาน "${title}" เสร็จสิ้นและย้ายไปกล่องจัดเก็บข้อมูลแล้ว`);
+      } else {
+        state.tasks.unshift(taskObj);
+        showToast(`เพิ่มงาน "${title}" เรียบร้อย`);
+      }
+
+      persistState();
+      closeModal('task-modal');
+      renderAll();
+    }
+
+    function updateTaskStatus(taskId, newStatus) {
+      const idx = state.tasks.findIndex(t => t.id === taskId);
+      if (idx === -1) return;
+      const task = state.tasks[idx];
+      task.status = newStatus;
+
+      if (newStatus === 'เสร็จสิ้น') {
+        state.tasks.splice(idx, 1);
+        state.archive.unshift({
+          id: uid('arc'),
+          kind: 'task',
+          archivedAt: nowFormatted(),
+          reason: 'เสร็จสิ้นแล้ว',
+          data: task
+        });
+        showToast(`งาน "${task.title}" เสร็จสิ้น! ย้ายเข้ากล่องจัดเก็บข้อมูลแล้ว`);
+      } else {
+        showToast(`อัปเดตสถานะเป็น "${newStatus}"`);
+      }
+      persistState();
+      renderAll();
+    }
+
+    function renderTodos() {
+      const el = document.getElementById('todo-list');
+      if (!state.todos.length) {
+        el.innerHTML = `<div class="text-center py-8 text-ocean/50 text-sm">ยังไม่มีรายการ To-Do</div>`;
+        return;
+      }
+      el.innerHTML = state.todos.map(td => `
+        <div class="bg-white border border-creamBorder rounded-2xl p-3 flex items-center justify-between gap-2.5">
+          <label class="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" ${td.done ? 'checked' : ''} onchange="toggleTodo('${td.id}')" class="mt-1 w-4 h-4 accent-ocean rounded cursor-pointer" />
+            <div class="min-w-0">
+              <div class="text-sm font-medium ${td.done ? 'line-through text-ocean/40' : 'text-ocean'} break-words">${escapeHtml(td.text)}</div>
+              <div class="text-[11px] text-ocean/50">สร้างเมื่อ: ${td.createdAt}</div>
+            </div>
+          </label>
+          <button onclick="requestDelete('todo', '${td.id}')" class="p-1.5 rounded-lg text-ocean/40 hover:text-red-500 shrink-0">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function addTodo(e) {
+      e.preventDefault();
+      const inp = document.getElementById('todo-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      state.todos.unshift({
+        id: uid('td'),
+        text,
+        done: false,
+        createdAt: nowFormatted()
+      });
+      inp.value = '';
+      persistState();
+      renderAll();
+    }
+
+    function toggleTodo(id) {
+      const td = state.todos.find(t => t.id === id);
+      if (td) {
+        td.done = !td.done;
+        persistState();
+        renderTodos();
+      }
+    }
+
+    function renderGeneralNotes() {
+      const el = document.getElementById('general-notes-list');
+      if (!state.generalNotes.length) {
+        el.innerHTML = `<div class="text-center py-8 text-ocean/50 text-sm">ยังไม่มีโน๊ต กด "เพิ่มโน๊ต" เพื่อเริ่มจด</div>`;
+        return;
+      }
+      el.innerHTML = state.generalNotes.map(n => `
+        <div onclick="openNoteEditor('${n.id}', null)" class="bg-white border border-creamBorder rounded-2xl p-3.5 hover:border-skyAccent transition cursor-pointer">
+          <div class="flex items-start justify-between gap-2">
+            <h4 class="font-bold text-sm text-ocean">${escapeHtml(n.title || 'ไม่มีชื่อเรื่อง')}</h4>
+            <button onclick="event.stopPropagation(); requestDelete('generalNote', '${n.id}')" class="p-1 rounded-lg text-ocean/40 hover:text-red-500">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div class="text-xs mt-1.5 line-clamp-3">${n.html}</div>
+          <div class="text-[11px] text-ocean/50 mt-2">สร้างเมื่อ: ${n.createdAt}</div>
+        </div>
+      `).join('');
+    }
+
+    function openNoteEditor(noteId, folderId) {
+      currentNoteContext = { noteId, folderId };
+      let note = null;
+
+      if (noteId) {
+        if (folderId) {
+          const fld = state.folders.find(f => f.id === folderId);
+          note = fld ? fld.notes.find(n => n.id === noteId) : null;
+        } else {
+          note = state.generalNotes.find(n => n.id === noteId);
+        }
+      }
+
+      document.getElementById('note-title-input').value = note ? note.title : '';
+      document.getElementById('note-body-editor').innerHTML = note ? note.html : '';
+      document.getElementById('note-timestamp-display').textContent = note
+        ? `สร้างเมื่อ: ${note.createdAt}`
+        : `สร้างใหม่ • ${nowFormatted()}`;
+
+      const fs = document.getElementById('note-fullscreen');
+      fs.classList.remove('hidden');
+      fs.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function applyNoteTextColor(hexColor) {
+      const editor = document.getElementById('note-body-editor');
+      editor.focus();
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) {
+        document.execCommand('foreColor', false, hexColor);
+      } else {
+        document.execCommand('foreColor', false, hexColor);
+        editor.style.color = hexColor;
+      }
+    }
+
+    function formatNoteCmd(cmd) {
+      document.getElementById('note-body-editor').focus();
+      document.execCommand(cmd, false, null);
+    }
+
+    function saveNoteEditor() {
+      const title = document.getElementById('note-title-input').value.trim() || 'โน๊ตไม่มีชื่อ';
+      const html = document.getElementById('note-body-editor').innerHTML.trim();
+      const { noteId, folderId } = currentNoteContext;
+
+      if (folderId) {
+        const fld = state.folders.find(f => f.id === folderId);
+        if (fld) {
+          if (noteId) {
+            const n = fld.notes.find(x => x.id === noteId);
+            if (n) { n.title = title; n.html = html; }
+          } else {
+            fld.notes.unshift({ id: uid('fn'), title, html, createdAt: nowFormatted() });
+          }
+        }
+      } else {
+        if (noteId) {
+          const n = state.generalNotes.find(x => x.id === noteId);
+          if (n) { n.title = title; n.html = html; }
+        } else {
+          state.generalNotes.unshift({ id: uid('gn'), title, html, createdAt: nowFormatted() });
+        }
+      }
+
+      persistState();
+      closeNoteEditor(true);
+      renderAll();
+      showToast('บันทึกโน๊ตเรียบร้อยแล้ว');
+    }
+
+    function closeNoteEditor() {
+      document.getElementById('note-fullscreen').classList.add('hidden');
+      document.getElementById('note-fullscreen').classList.remove('flex');
+    }
+
+    function requestDelete(kind, id) {
+      pendingDelete = { kind, id };
+      openModal('delete-confirm-modal');
+    }
+
+    function confirmDeleteAction(mode) {
+      const { kind, id } = pendingDelete;
+      let removedObj = null;
+
+      if (kind === 'folder') {
+        const idx = state.folders.findIndex(f => f.id === id);
+        if (idx !== -1) removedObj = state.folders.splice(idx, 1)[0];
+        if (currentFolderId === id) closeFolderFullscreen();
+      } else if (kind === 'task') {
+        const idx = state.tasks.findIndex(t => t.id === id);
+        if (idx !== -1) removedObj = state.tasks.splice(idx, 1)[0];
+      } else if (kind === 'todo') {
+        const idx = state.todos.findIndex(t => t.id === id);
+        if (idx !== -1) removedObj = state.todos.splice(idx, 1)[0];
+      } else if (kind === 'generalNote') {
+        const idx = state.generalNotes.findIndex(n => n.id === id);
+        if (idx !== -1) removedObj = state.generalNotes.splice(idx, 1)[0];
+      } else if (kind === 'file') {
+        const fld = state.folders.find(f => f.id === currentFolderId);
+        if (fld) {
+          const idx = fld.files.findIndex(fl => fl.id === id);
+          if (idx !== -1) removedObj = fld.files.splice(idx, 1)[0];
+        }
+      } else if (kind === 'folderNote') {
+        const fld = state.folders.find(f => f.id === currentFolderId);
+        if (fld) {
+          const idx = fld.notes.findIndex(n => n.id === id);
+          if (idx !== -1) removedObj = fld.notes.splice(idx, 1)[0];
+        }
+      }
+
+      if (mode === 'archive' && removedObj) {
+        state.archive.unshift({
+          id: uid('arc'),
+          kind,
+          parentFolderId: currentFolderId,
+          archivedAt: nowFormatted(),
+          reason: 'จัดเก็บไว้',
+          data: removedObj
+        });
+        showToast('ย้ายรายการไปยังกล่องจัดเก็บข้อมูลแล้ว');
+      } else if (mode === 'permanent') {
+        showToast('ลบรายการถาวรแล้ว');
+      }
+
+      persistState();
+      closeModal('delete-confirm-modal');
+      renderAll();
+    }
+
+    function openArchiveModal() {
+      renderArchiveList();
+      openModal('archive-modal');
+    }
+
+    function renderArchiveList() {
+      const container = document.getElementById('archive-items-list');
+      if (!state.archive.length) {
+        container.innerHTML = `<div class="text-center py-12 text-ocean/50 text-sm">กล่องจัดเก็บข้อมูลว่างเปล่า</div>`;
+        return;
+      }
+
+      const kindLabels = {
+        task: 'งาน',
+        folder: 'โฟลเดอร์',
+        todo: 'To-Do',
+        generalNote: 'โน๊ตทั่วไป',
+        folderNote: 'โน๊ตในโฟลเดอร์',
+        file: 'ไฟล์เอกสาร'
+      };
+
+      container.innerHTML = state.archive.map(item => {
+        const title = item.data.title || item.data.name || item.data.text || 'รายการ';
+        return `
+          <div class="bg-white border border-creamBorder rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="px-2 py-0.5 rounded-full bg-skyAccent/25 text-ocean text-[11px] font-bold">${kindLabels[item.kind] || item.kind}</span>
+                <span class="text-[11px] text-ocean/60">${item.reason} • ${item.archivedAt}</span>
+              </div>
+              <div class="font-semibold text-sm text-ocean truncate">${escapeHtml(title)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${item.kind === 'file' ? `<button onclick="openFileViewer('${item.data.id}')" class="px-3 py-1.5 rounded-xl bg-cream text-ocean text-xs font-medium hover:bg-skyAccent/20">เปิดดู</button>` : ''}
+              <button onclick="restoreFromArchive('${item.id}')" class="px-3 py-1.5 rounded-xl bg-ocean text-white hover:bg-oceanDark text-xs font-medium">กู้คืน</button>
+              <button onclick="deleteFromArchive('${item.id}')" class="px-3 py-1.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 text-xs font-medium">ลบถาวร</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function restoreFromArchive(arcId) {
+      const idx = state.archive.findIndex(a => a.id === arcId);
+      if (idx === -1) return;
+      const item = state.archive.splice(idx, 1)[0];
+
+      if (item.kind === 'task') {
+        if (item.data.status === 'เสร็จสิ้น') item.data.status = 'ดำเนินการ';
+        state.tasks.unshift(item.data);
+      } else if (item.kind === 'folder') {
+        state.folders.unshift(item.data);
+      } else if (item.kind === 'todo') {
+        state.todos.unshift(item.data);
+      } else if (item.kind === 'generalNote') {
+        state.generalNotes.unshift(item.data);
+      } else if (item.kind === 'file') {
+        const fld = state.folders.find(f => f.id === item.parentFolderId) || state.folders[0];
+        if (fld) fld.files.unshift(item.data);
+      } else if (item.kind === 'folderNote') {
+        const fld = state.folders.find(f => f.id === item.parentFolderId) || state.folders[0];
+        if (fld) fld.notes.unshift(item.data);
+      }
+
+      persistState();
+      renderArchiveList();
+      renderAll();
+      showToast('กู้คืนรายการกลับหน้าหลักแล้ว');
+    }
+
+    function deleteFromArchive(arcId) {
+      state.archive = state.archive.filter(a => a.id !== arcId);
+      persistState();
+      renderArchiveList();
+      renderArchiveBadge();
+      showToast('ลบรายการออกจากกล่องจัดเก็บถาวรแล้ว');
+    }
+
+    function openDriveModal() {
+      const connected = state.drive && state.drive.connected;
+      document.getElementById('drive-disconnected-view').classList.toggle('hidden', connected);
+      document.getElementById('drive-connected-view').classList.toggle('hidden', !connected);
+      if (connected) {
+        document.getElementById('drive-connected-email').textContent = state.drive.email;
+      }
+      openModal('drive-modal');
+    }
+
+    function connectGoogleDrive() {
+      const email = document.getElementById('drive-email-input').value.trim();
+      if (!email || !email.includes('@')) {
+        showToast('กรุณากรอกอีเมลบัญชี Google ที่ถูกต้อง', 'warning');
+        return;
+      }
+      state.drive = {
+        connected: true,
+        email,
+        folderName: 'UniStudy_Data'
+      };
+      persistState();
+      renderDriveStatus();
+      openDriveModal();
+      showToast('เชื่อมต่อและสร้างโฟลเดอร์ UniStudy_Data แล้ว');
+    }
+
+    function disconnectGoogleDrive() {
+      state.drive = { connected: false, email: '', folderName: 'UniStudy_Data' };
+      persistState();
+      renderDriveStatus();
+      openDriveModal();
+      showToast('ยกเลิกการเชื่อมต่อ Google Drive แล้ว');
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `UniStudy_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('ดาวน์โหลดไฟล์สำรองข้อมูลเรียบร้อย');
+    }
+
+    function importBackupJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed && parsed.profile && parsed.folders) {
+            state = parsed;
+            persistState();
+            renderAll();
+            closeModal('drive-modal');
+            showToast('นำเข้าข้อมูลสำเร็จ!');
+          } else {
+            showToast('รูปแบบไฟล์ไม่ถูกต้อง', 'warning');
+          }
+        } catch (err) {
+          showToast('ไม่สามารถอ่านไฟล์ JSON นี้ได้', 'warning');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const div = document.createElement('div');
+      const bg = type === 'warning' ? 'bg-amber-600' : 'bg-ocean';
+      div.className = `${bg} text-white px-4 py-2.5 rounded-2xl shadow-lg text-xs sm:text-sm font-medium transition-all duration-300`;
+      div.textContent = msg;
+      container.appendChild(div);
+      setTimeout(() => {
+        div.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => div.remove(), 300);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
