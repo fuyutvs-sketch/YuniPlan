@@ -816,10 +816,22 @@
         <div id="fb-not-configured" class="text-xs text-ocean/70">
           กรุณาวางค่า Firebase Config ด้านบนก่อน เพื่อเปิดปุ่มเข้าสู่ระบบ Google
         </div>
-        <div id="fb-logged-out" class="hidden space-y-2.5">
-          <p class="text-xs text-ocean/80">เข้าสู่ระบบด้วย Google เพื่อเริ่มซิงก์ข้อมูลส่วนตัวระหว่างคอมกับมือถือ</p>
-          <button onclick="signInWithFirebaseGoogle()" class="w-full py-2.5 rounded-xl bg-ocean text-white hover:bg-oceanDark text-sm font-semibold flex items-center justify-center gap-2 transition">
-            <i data-lucide="log-in" class="w-4 h-4"></i> เข้าสู่ระบบด้วย Google (ซิงก์คลาวด์)
+        <div id="fb-logged-out" class="hidden space-y-3">
+          <p class="text-xs text-ocean/80">เข้าสู่ระบบด้วยอีเมล (แนะนำสำหรับ iPhone/หน้าจอโฮม) หรือ Google เพื่อซิงก์ข้อมูลข้ามเครื่อง</p>
+          <div class="space-y-2 p-3 rounded-xl bg-creamLight border border-creamBorder">
+            <input id="fb-email-input" type="email" placeholder="อีเมลของคุณ (เช่น yu@gmail.com)" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-white text-xs sm:text-sm" />
+            <input id="fb-pass-input" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)" class="w-full px-3 py-2 rounded-xl border border-creamBorder bg-white text-xs sm:text-sm" />
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="signInWithFirebaseEmail()" class="py-2 rounded-xl bg-ocean text-white hover:bg-oceanDark text-xs font-semibold transition">
+                เข้าสู่ระบบ
+              </button>
+              <button onclick="signUpWithFirebaseEmail()" class="py-2 rounded-xl bg-skyAccent text-ocean hover:bg-skyAccent/80 text-xs font-semibold transition">
+                สมัครบัญชีใหม่
+              </button>
+            </div>
+          </div>
+          <button onclick="signInWithFirebaseGoogle()" class="w-full py-2.5 rounded-xl bg-white border border-creamBorder text-ocean hover:bg-skyAccent/15 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition">
+            <i data-lucide="log-in" class="w-4 h-4"></i> หรือเข้าสู่ระบบด้วย Google (สำหรับคอม)
           </button>
         </div>
         <div id="fb-logged-in" class="hidden space-y-2.5">
@@ -1131,6 +1143,38 @@
       document.getElementById('fb-config-input').value = '';
       updateCloudSyncUI();
       showToast('ล้างค่า Firebase Config แล้ว');
+    }
+
+    async function signInWithFirebaseEmail() {
+      if (!fbAuth) return;
+      const email = document.getElementById('fb-email-input').value.trim();
+      const pass = document.getElementById('fb-pass-input').value;
+      if (!email || pass.length < 6) {
+        showToast('กรุณากรอกอีเมลและรหัสผ่านอย่างน้อย 6 ตัวอักษร', 'warning');
+        return;
+      }
+      try {
+        await fbAuth.signInWithEmailAndPassword(email, pass);
+        showToast('เข้าสู่ระบบและเชื่อมต่อซิงก์สำเร็จ!');
+      } catch (e) {
+        showToast('เข้าสู่ระบบไม่สำเร็จ: ' + (e.message || 'เช็กอีเมล/รหัสผ่าน หรือกดสมัครบัญชีใหม่'), 'warning');
+      }
+    }
+
+    async function signUpWithFirebaseEmail() {
+      if (!fbAuth) return;
+      const email = document.getElementById('fb-email-input').value.trim();
+      const pass = document.getElementById('fb-pass-input').value;
+      if (!email || pass.length < 6) {
+        showToast('กรุณากรอกอีเมลและรหัสผ่านอย่างน้อย 6 ตัวอักษร', 'warning');
+        return;
+      }
+      try {
+        await fbAuth.createUserWithEmailAndPassword(email, pass);
+        showToast('สมัครบัญชีและเชื่อมต่อซิงก์สำเร็จ!');
+      } catch (e) {
+        showToast('สมัครไม่สำเร็จ: ' + (e.message || 'โปรดเปิด Email/Password ใน Firebase Authentication'), 'warning');
+      }
     }
 
     async function signInWithFirebaseGoogle() {
